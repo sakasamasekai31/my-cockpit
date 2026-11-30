@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TACTICIAN MASTER COCKPIT v6.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        bgdark: '#06090f',
+                        panel: '#0f1623',
+                        borderc: '#1e293b',
+                        sti: '#e11d48',
+                        subaru: '#2563eb',
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@500;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #06090f; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(225, 29, 72, 0.5); }
+            50% { border-color: rgba(225, 29, 72, 1); }
+        }
+        .urgent-pulse { animation: pulse-border 2s infinite; }
+    </style>
+</head>
+<body class="text-gray-100 min-h-screen flex flex-col pb-16 selection:bg-rose-600 selection:text-white">
+
+    <!-- Top Command Header -->
+    <header class="bg-panel/95 backdrop-blur-md border-b border-borderc sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-rose-600 flex items-center justify-center font-black text-white shadow-lg text-xs">
+                    S402
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-black tracking-wider text-white">TACTICIAN MASTER COCKPIT <span class="text-[10px] bg-emerald-600 px-1.5 py-0.5 rounded ml-1">v6.0</span></h1>
+                    <p class="text-[11px] text-gray-400">CIC信用スコア482(延滞ゼロ)・確定キャッシュ重視の鉄壁ロードマップ</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button onclick="exportDataJSON()" class="bg-gray-800 hover:bg-gray-700 border border-borderc text-gray-200 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition" title="D:\Tactician_DB に保存">
+                    <i class="fa-solid fa-download mr-1 text-blue-400"></i>DB保存
+                </button>
+                <label class="bg-gray-800 hover:bg-gray-700 border border-borderc text-gray-200 text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="保存したJSONを読み込む">
+                    <i class="fa-solid fa-upload mr-1 text-emerald-400"></i>復元
+                    <input type="file" id="import-file" accept=".json" onchange="importDataJSON(event)" class="hidden">
+                </label>
+                <div class="text-right pl-2">
+                    <span id="today-date" class="mono text-xs text-blue-400 font-bold block">2026/12/01</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto px-4 pt-5 space-y-6">
+
+        <!-- PERSISTENT UNSUBMITTED DATA ALERT -->
+        <section id="unsubmitted-banner" class="bg-gradient-to-r from-rose-950/90 via-[#1a0b12] to-panel border-2 border-rose-600 rounded-2xl p-4 sm:p-5 urgent-pulse space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="flex items-center space-x-2 text-rose-400 font-black text-sm sm:text-base">
+                    <i class="fa-solid fa-bell animate-bounce"></i>
+                    <span>【未提出データ警告】残りの宿題を提出して完全可視化を終わらせろ！</span>
+                </div>
+                <span id="unsubmitted-count" class="mono text-xs font-bold bg-rose-600 text-white px-3 py-1 rounded-full">残り 2 件未提出</span>
+            </div>
+            <div id="missing-data-preview" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1"></div>
+        </section>
+
+        <!-- NAVIGATION TABS -->
+        <nav class="flex overflow-x-auto space-x-2 pb-1">
+            <button onclick="switchTab('timeline', this)" class="nav-btn bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shadow-md">
+                <i class="fa-solid fa-fire mr-1.5"></i>進行度円グラフ & 逆算年表
+            </button>
+            <button onclick="switchTab('kakeibo', this)" class="nav-btn bg-panel text-amber-400 hover:text-white border border-amber-600/60 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-receipt mr-1.5"></i>策士家計簿 & レシートAI解析
+            </button>
+            <button onclick="switchTab('daily', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-check-double mr-1.5"></i>毎日のレール & 宿題
+            </button>
+            <button onclick="switchTab('screentime', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-mobile-screen-button mr-1.5"></i>スマホ無駄時間 & 損失警告
+            </button>
+            <button onclick="switchTab('finance', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-yen-sign mr-1.5"></i>負債341.8万・CIC信用戦略
+            </button>
+            <button onclick="switchTab('utilities', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-bolt mr-1.5"></i>光熱費・通信・サブスク
+            </button>
+            <button onclick="switchTab('insurance', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-shield-halved mr-1.5"></i>保険・積立・給与控除
+            </button>
+            <button onclick="switchTab('health', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-heart-pulse mr-1.5"></i>健診オールA & 固定献立
+            </button>
+            <button onclick="switchTab('cars', this)" class="nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-car-side mr-1.5"></i>車両4台→2台 & S402
+            </button>
+        </nav>
+
+        <!-- TAB 0: PROJECT PROGRESS DONUTS & REVERSE TIMELINE -->
+        <div id="tab-timeline" class="tab-pane space-y-6">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-black text-white text-sm sm:text-base flex items-center space-x-2">
+                            <i class="fa-solid fa-gauge-high text-rose-500"></i>
+                            <span>プロジェクト別「現実直視」進行度ゲージ（遅れ＝即末路警告）</span>
+                        </h3>
+                        <p class="text-[11px] text-gray-400 mt-0.5">下の逆算年表のタスクを完了すると円グラフと危険度がリアルタイムに変動する。</p>
+                    </div>
+                    <span id="overall-danger-badge" class="mono text-xs font-black px-3 py-1 rounded-full bg-rose-600 text-white">全体危険度: 警戒レベル</span>
+                </div>
+                <div id="project-donuts-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+            </div>
+
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-black text-white text-sm sm:text-base flex items-center space-x-2">
+                            <i class="fa-solid fa-timeline text-blue-400"></i>
+                            <span>ゴール逆算タイムライン（年表＆具体日程スケジュール）</span>
+                        </h3>
+                        <p class="text-[11px] text-gray-400 mt-0.5">「期限」だけでなく「具体的にいつやるか（実行日）」を確定させて段取り力を鍛える。</p>
+                    </div>
+                    <button onclick="openAddMilestoneModal()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition">
+                        <i class="fa-solid fa-plus mr-1"></i>新規ゴール・逆算予定を追加
+                    </button>
+                </div>
+
+                <div id="add-goal-box" class="hidden bg-black/70 border border-blue-800/60 rounded-xl p-4 space-y-3 text-xs">
+                    <p class="font-bold text-blue-300">🎯 新しいゴールと逆算タスクを登録（自動で年表に時系列ソートされます）</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-gray-400 block mb-1">プロジェクト分類</label>
+                            <select id="new-proj" class="w-full bg-gray-900 border border-borderc rounded-lg px-2.5 py-2 text-white font-bold">
+                                <option value="circuit">🏁 12/18 日光サーキット</option>
+                                <option value="debt">💸 負債341.8万・リボ撃破</option>
+                                <option value="cars">🚗 車両再編・売却・整備</option>
+                                <option value="health">💪 体重62kg・健診オールA</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">最終期限（デッドライン）</label>
+                            <input type="date" id="new-deadline" value="2026-12-18" class="mono w-full bg-gray-900 border border-borderc rounded-lg px-2.5 py-2 text-white">
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">具体的にやる日（実行予定日）</label>
+                            <input type="text" id="new-execdate" placeholder="例: 12/9(水) 夕方 または 未定" class="w-full bg-gray-900 border border-borderc rounded-lg px-2.5 py-2 text-amber-300 font-bold">
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="new-task-title" placeholder="やるべき具体的内容（例：エンジンオイル＆デフオイル交換、ブレーキエア抜き）" class="flex-1 bg-gray-900 border border-borderc rounded-lg px-3 py-2 text-white">
+                        <button onclick="addTimelineItem()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg shrink-0">年表に追加</button>
+                    </div>
+                </div>
+
+                <div id="timeline-container" class="relative border-l-2 border-blue-800/70 ml-3 pl-5 space-y-4 py-1"></div>
+            </div>
+        </div>
+
+        <!-- TAB KAKEIBO -->
+        <div id="tab-kakeibo" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-gradient-to-r from-rose-950/90 via-panel to-amber-950/50 border border-rose-700/70 rounded-2xl p-5 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <h3 class="font-black text-white text-sm sm:text-base flex items-center space-x-2">
+                        <i class="fa-solid fa-skull text-rose-500"></i>
+                        <span>策士家計簿：浪費の激辛換算＆S402・婚約指輪防衛モニター</span>
+                    </h3>
+                    <div class="flex items-center space-x-2">
+                        <button onclick="exportKakeiboCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] shadow transition">
+                            <i class="fa-solid fa-file-csv mr-1"></i>PC用CSV出力
+                        </button>
+                    </div>
+                </div>
+                <div id="kakeibo-roast-box" class="bg-black/70 border border-rose-800/60 rounded-xl p-3.5 text-rose-200 leading-relaxed"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-panel border border-borderc rounded-2xl p-4 space-y-4">
+                    <h4 class="font-bold text-white text-sm flex items-center space-x-1.5">
+                        <i class="fa-solid fa-pen-to-square text-amber-400"></i>
+                        <span>支出入力 / Gemini解析データ貼付</span>
+                    </h4>
+                    <div class="space-y-2.5 bg-black/50 p-3.5 rounded-xl border border-borderc">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-gray-400 block mb-1">日付</label>
+                                <input type="date" id="kb-date" class="mono w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">金額 (円)</label>
+                                <input type="number" id="kb-amount" placeholder="180" class="mono w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-white font-bold">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-gray-400 block mb-1">カテゴリー</label>
+                                <select id="kb-cat" class="w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-white font-bold">
+                                    <option value="自販機">🥤 自販機（危険）</option>
+                                    <option value="コンビニ">🏪 コンビニ（危険）</option>
+                                    <option value="外食">🍔 外食・カフェ</option>
+                                    <option value="食費">🍲 食費・スーパー</option>
+                                    <option value="車関係">🔧 車関係・パーツ</option>
+                                    <option value="ガソリン">⛽ ガソリン</option>
+                                    <option value="日用品">🧻 日用品・コインランドリー</option>
+                                    <option value="灯油・光熱">🔥 灯油・光熱</option>
+                                    <option value="趣味・娯楽">🎮 趣味・サブスク</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">支払方法</label>
+                                <select id="kb-pay" class="w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-white font-bold">
+                                    <option value="PayPay残高">PayPay残高</option>
+                                    <option value="現金">現金</option>
+                                    <option value="クレカ(要注意)">クレカ(未来の借金)</option>
+                                    <option value="口座引落">口座引落</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-gray-400 block mb-1">性質タグ（重要）</label>
+                                <select id="kb-tag" class="w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-amber-300 font-bold">
+                                    <option value="純粋消費">① 純粋消費（自分支出）</option>
+                                    <option value="立替(要回収)">② 立替（86等・要回収）</option>
+                                    <option value="転売仕入">③ 転売仕入（利益回収）</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">メモ（店名・品目）</label>
+                                <input type="text" id="kb-memo" placeholder="例: 缶コーヒー / 朝マック" class="w-full bg-gray-900 border border-borderc rounded-lg px-2 py-1.5 text-white">
+                            </div>
+                        </div>
+                        <button onclick="addKakeiboEntry()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-black py-2.5 rounded-lg shadow transition">
+                            <i class="fa-solid fa-plus mr-1"></i>記録して煽り判定を受ける
+                        </button>
+                    </div>
+
+                    <div class="space-y-2 bg-blue-950/30 border border-blue-800/60 p-3.5 rounded-xl">
+                        <p class="font-bold text-blue-300"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>レシート・スクショ一括インポート</p>
+                        <p class="text-[11px] text-gray-400">チャットにレシートやPayPayスクショを投げると僕が専用コードを返す。下に貼り付けてボタンを押すだけで全自動登録！</p>
+                        <textarea id="kb-ai-paste" rows="2" placeholder="例: 2026-11-28,5499,ガソリン,現金,純粋消費,宇佐美50号桐生 ハイオク31.97L" class="mono w-full bg-black/70 border border-borderc rounded-lg p-2 text-[11px] text-emerald-300"></textarea>
+                        <button onclick="importFromGeminiText()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-lg transition">
+                            Gemini解析データを一括反映
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-panel border border-borderc rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="font-bold text-white text-sm"><i class="fa-solid fa-chart-pie text-rose-500 mr-1.5"></i>今月のカテゴリー別支出</h4>
+                            <span id="kb-month-label" class="mono font-bold text-blue-400">2026年12月</span>
+                        </div>
+                        <div class="flex items-center justify-center py-2">
+                            <svg id="kb-donut-svg" class="w-44 h-44 -rotate-90" viewBox="0 0 100 100"></svg>
+                        </div>
+                        <div class="text-center mb-3">
+                            <p class="text-[11px] text-gray-400">純粋支出合計（立替・仕入除く）</p>
+                            <p id="kb-pure-total" class="mono text-2xl font-black text-white">¥0</p>
+                            <p id="kb-reimburse-total" class="mono text-[11px] text-emerald-400 mt-0.5">立替・転売仕入（回収予定）: ¥0</p>
+                        </div>
+                    </div>
+                    <div id="kb-cat-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+                </div>
+
+                <div class="bg-panel border border-borderc rounded-2xl p-4 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <h4 class="font-bold text-white text-sm"><i class="fa-solid fa-calendar-days text-emerald-400 mr-1.5"></i>勝敗カレンダー（緑＝無買デー）</h4>
+                        <div class="flex space-x-1">
+                            <button onclick="changeKbMonth(-1)" class="bg-gray-800 hover:bg-gray-700 px-2 py-1 rounded text-xs">◀</button>
+                            <button onclick="changeKbMonth(1)" class="bg-gray-800 hover:bg-gray-700 px-2 py-1 rounded text-xs">▶</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-gray-400">
+                        <span class="text-rose-400">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-blue-400">土</span>
+                    </div>
+                    <div id="kb-calendar-grid" class="grid grid-cols-7 gap-1"></div>
+
+                    <div class="pt-2 border-t border-borderc">
+                        <p class="font-bold text-gray-300 mb-1.5">直近の支払い履歴（クリックで削除）</p>
+                        <div id="kb-recent-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-1"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 1: DAILY RAIL -->
+        <div id="tab-daily" class="tab-pane hidden space-y-6">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-bold text-white text-sm sm:text-base flex items-center space-x-2">
+                            <i class="fa-solid fa-route text-blue-400"></i>
+                            <span>今日の「レール（迷わずこなす6つの日課）」</span>
+                        </h3>
+                        <p class="text-[11px] text-gray-400 mt-0.5">思考停止・逃避を防ぐため、毎日この6つにチェックを入れて提出する。</p>
+                    </div>
+                    <span id="daily-score-badge" class="mono text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">0 / 6 完了</span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div class="lg:col-span-2 space-y-2.5 text-xs">
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-scale" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">① 朝イチで体重計に乗り、現実の数字を直視した</span>
+                        </label>
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-money" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">② コンビニ・自販機・キャリア決済の「理由なき出費」ゼロ</span>
+                        </label>
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-sixpad" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">③ 固定献立（野菜ジュース＋食券定食＋固定鍋）＆ SIXPAD装着</span>
+                        </label>
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-sell" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">④ 不用品・車パーツの出品/梱包（月3万利益ノルマ）を1つ進めた</span>
+                        </label>
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-sleep" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">⑤ 23:00スマホ制限＆24:00前就寝（睡眠負債ゼロ）</span>
+                        </label>
+                        <label class="flex items-center space-x-3 bg-black/50 p-3 rounded-xl border border-borderc cursor-pointer hover:border-blue-500/50 transition">
+                            <input type="checkbox" id="t-gemini" onchange="saveDaily()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-blue-500">
+                            <span class="font-bold text-white flex-1">⑥ Geminiに本日の数値と進捗を提出した</span>
+                        </label>
+
+                        <div class="pt-3 border-t border-borderc space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-rose-400"><i class="fa-solid fa-clipboard-list mr-1"></i>宿題・データ提出リスト</span>
+                                <button onclick="addCustomRequest()" class="text-[11px] bg-gray-800 hover:bg-gray-700 px-2.5 py-1 rounded text-gray-200 font-bold">+ 宿題追加</button>
+                            </div>
+                            <div id="request-list-container" class="space-y-2"></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-black/40 border border-borderc rounded-xl p-4 space-y-3">
+                        <h4 class="font-bold text-white text-xs flex items-center space-x-1.5">
+                            <i class="fa-solid fa-sliders text-rose-500"></i>
+                            <span>本日の数値入力</span>
+                        </h4>
+                        <div class="space-y-2.5 text-xs">
+                            <div>
+                                <label class="text-gray-400 block mb-1">今朝の体重 (kg) ※目標62.0kg</label>
+                                <input type="number" id="in-weight" value="76.4" step="0.1" class="mono w-full bg-black/60 border border-borderc rounded-lg px-3 py-2 text-white font-bold">
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">体脂肪率 (%) ※現在26.9%</label>
+                                <input type="number" id="in-fat" value="26.9" step="0.1" class="mono w-full bg-black/60 border border-borderc rounded-lg px-3 py-2 text-amber-400 font-bold">
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">今月の転売・不用品売却 累計利益 (円)</label>
+                                <input type="number" id="in-profit" value="0" step="500" class="mono w-full bg-black/60 border border-borderc rounded-lg px-3 py-2 text-emerald-400 font-bold">
+                            </div>
+                            <div>
+                                <label class="text-gray-400 block mb-1">本日の理由なき出費 (円)</label>
+                                <input type="number" id="in-waste" value="0" step="100" class="mono w-full bg-black/60 border border-borderc rounded-lg px-3 py-2 text-rose-400 font-bold">
+                            </div>
+                        </div>
+                        <button onclick="generateAndCopyReport()" class="w-full mt-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-lg transition flex items-center justify-center space-x-2">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span>Gemini提出用レポートをコピー</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: IPHONE SCREEN TIME -->
+        <div id="tab-screentime" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-black text-white text-sm sm:text-base flex items-center space-x-2">
+                            <i class="fa-solid fa-hourglass-half text-rose-500"></i>
+                            <span>iPhoneスクリーンタイム「人生のドブ捨て時間」残酷シミュレーター</span>
+                        </h3>
+                        <p class="text-gray-400 mt-0.5">iPhoneの「設定 ＞ スクリーンタイム」の数字を入れると、1年間の損失と「本当はできたこと」を突きつける。</p>
+                    </div>
+                    <span class="mono text-[11px] bg-blue-950 text-blue-300 border border-blue-800 px-3 py-1 rounded-lg">iOSショートカット自動連携対応</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-black/60 border border-borderc rounded-xl p-4 space-y-3">
+                        <p class="font-bold text-white">📱 本日のスクリーンタイム入力</p>
+                        <div>
+                            <label class="text-gray-400 block mb-1">SNS・動画・無意味なネット時間（時間/日）</label>
+                            <input type="number" id="st-waste-hours" value="3.5" step="0.5" min="0" max="16" oninput="calcScreenTime()" class="mono w-full bg-gray-900 border border-rose-700/60 rounded-lg px-3 py-2 text-rose-400 font-black text-base">
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">本日のスマホ合計使用時間（時間/日）</label>
+                            <input type="number" id="st-total-hours" value="5.0" step="0.5" min="0" max="24" oninput="calcScreenTime()" class="mono w-full bg-gray-900 border border-borderc rounded-lg px-3 py-2 text-white font-bold">
+                        </div>
+                        <button onclick="copyScreenTimeAlert()" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-lg transition">
+                            <i class="fa-solid fa-copy mr-1"></i>この損失データをGeminiに突きつける
+                        </button>
+                    </div>
+
+                    <div class="md:col-span-2 bg-gradient-to-br from-rose-950/60 via-black to-panel border border-rose-800/70 rounded-xl p-4 space-y-3">
+                        <div class="flex justify-between items-center border-b border-rose-900/50 pb-2">
+                            <span class="font-bold text-rose-400 text-sm"><i class="fa-solid fa-skull-crossbones mr-1"></i> 1年間そのままスマホを見続けた場合の「失われる人生」</span>
+                            <span id="st-yearly-hours" class="mono text-xl font-black text-rose-500">1,277.5 時間 / 年</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                            <div class="bg-black/70 border border-gray-800 p-3 rounded-lg">
+                                <p class="text-[11px] text-gray-400">丸ごと消える日数（24時間換算）</p>
+                                <p id="st-lost-days" class="mono text-lg font-black text-amber-400 mt-0.5">53.2 日分</p>
+                                <p class="text-[10px] text-gray-500 mt-1">1年のうち約2ヶ月が画面に溶ける</p>
+                            </div>
+                            <div class="bg-black/70 border border-gray-800 p-3 rounded-lg">
+                                <p class="text-[11px] text-gray-400">転売・副業に回していれば稼げた額</p>
+                                <p id="st-lost-money" class="mono text-lg font-black text-emerald-400 mt-0.5">¥1,916,250</p>
+                                <p class="text-[10px] text-gray-500 mt-1">時給1,500円換算でリボ123万完済して釣りが来る</p>
+                            </div>
+                            <div class="bg-black/70 border border-gray-800 p-3 rounded-lg">
+                                <p class="text-[11px] text-gray-400">運動・整備に回せた回数</p>
+                                <p id="st-lost-workouts" class="mono text-lg font-black text-blue-400 mt-0.5">2,555 回分</p>
+                                <p class="text-[10px] text-gray-500 mt-1">30分筋トレなら余裕で62kg達成</p>
+                            </div>
+                        </div>
+                        <p id="st-harsh-comment" class="text-xs text-rose-200 bg-rose-950/50 p-3 rounded-lg border border-rose-800/40 leading-relaxed"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: FINANCE & CIC -->
+        <div id="tab-finance" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-bold text-white text-sm sm:text-base"><i class="fa-solid fa-crosshairs text-rose-500 mr-1.5"></i>負債総額 ¥3,418,000 ＆ CIC信用情報（指数482・延滞ゼロ）戦略</h3>
+                        <p class="text-gray-400 mt-0.5">滞納歴ゼロのため信用基盤は無傷！極度額圧迫（リボ）と契約数を2月までに消せば指数は急回復する。</p>
+                    </div>
+                    <span class="mono text-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-3 py-1.5 rounded-xl font-bold">CIC指数: 482 (未入金0回)</span>
+                </div>
+                <div class="space-y-2.5">
+                    <div class="bg-black/60 p-3.5 rounded-xl border-l-4 border-rose-600 flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded mr-2">優先度 1位</span>
+                            <span class="font-bold text-white text-sm">メルペイカードリボ</span>
+                            <p class="text-gray-400 mt-1">月返済 ¥25,000 / <strong class="text-rose-400">年率 18.0%</strong> ｜ 12/3冬ボーナス＋SLK売却＋転売益で<strong>1月中に一括完済</strong></p>
+                        </div>
+                        <span class="mono font-black text-rose-400 text-base">¥830,000</span>
+                    </div>
+                    <div class="bg-black/60 p-3.5 rounded-xl border-l-4 border-rose-500 flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded mr-2">優先度 2位</span>
+                            <span class="font-bold text-white text-sm">PayPayカードリボ</span>
+                            <p class="text-gray-400 mt-1">月返済 ¥20,000 / <strong class="text-rose-400">年率 18.0%</strong> ｜ 2月アウトバック売却益(50万)で<strong>2月中に一括完済＆リボ枠解約</strong></p>
+                        </div>
+                        <span class="mono font-black text-rose-400 text-base">¥400,000</span>
+                    </div>
+                    <div class="bg-black/60 p-3.5 rounded-xl border-l-4 border-amber-500 flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded mr-2">優先度 3位</span>
+                            <span class="font-bold text-white text-sm">アイフル</span>
+                            <p class="text-gray-400 mt-1">月返済 約¥10,000 / <strong class="text-amber-400">年率 約18.0%</strong> ｜ 2月アウトバック売却益残り＋転売益で<strong>2月中に完済（5社→2社へ圧縮！）</strong></p>
+                        </div>
+                        <span class="mono font-black text-amber-400 text-base">¥240,000</span>
+                    </div>
+                    <div class="bg-black/60 p-3.5 rounded-xl border-l-4 border-blue-500 flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="bg-blue-600 text-white text-[10px] font-black px-2 py-0.5 rounded mr-2">優先度 4位</span>
+                            <span class="font-bold text-white text-sm">プロミス</span>
+                            <p class="text-gray-400 mt-1">月返済 ¥30,000 / <strong class="text-blue-400">年率 15.0%</strong> ｜ 借入2社に減らした状態で<strong>4月中央ろうきんへ借り換え</strong></p>
+                        </div>
+                        <span class="mono font-black text-blue-400 text-base">¥1,448,000</span>
+                    </div>
+                    <div class="bg-black/60 p-3.5 rounded-xl border-l-4 border-emerald-500 flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <span class="bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5 rounded mr-2">優先度 5位</span>
+                            <span class="font-bold text-white text-sm">群馬銀行カードローン</span>
+                            <p class="text-gray-400 mt-1">月返済 ¥10,000 / <strong class="text-emerald-400">年率 14.5%</strong> ｜ 4月まで月1万キープし、<strong>4月ろうきんおまとめで一本化</strong></p>
+                        </div>
+                        <span class="mono font-black text-emerald-400 text-base">¥500,000</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: UTILITIES -->
+        <div id="tab-utilities" class="tab-pane hidden space-y-6 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-3">
+                    <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-bolt text-amber-400 mr-1.5"></i>光熱費インフラ</h3>
+                    <div class="bg-black/50 p-3.5 rounded-xl border border-blue-800/50">
+                        <div class="flex justify-between font-bold text-blue-400"><span>⚡ 電気：東京ガス (40A契約)</span><span class="mono text-white">11月 ¥9,887 (271kWh)</span></div>
+                        <p class="text-gray-300 mt-1">毎月30日引落 / SwitchBot連携中。暖房21℃＋加湿器＆PCスリープ徹底。</p>
+                    </div>
+                    <div class="bg-black/50 p-3.5 rounded-xl border border-rose-800/50">
+                        <div class="flex justify-between font-bold text-rose-400"><span>🔥 ガス：ニットー LPガス (単価770円)</span><span class="mono text-white">11月 ¥10,843 (10.4m³)</span></div>
+                        <p class="text-gray-300 mt-1">毎月13日引落 / 220L浴槽週1張り＋アルミ保温シート＋追い焚き。</p>
+                    </div>
+                    <div class="bg-black/50 p-3.5 rounded-xl border border-emerald-800/50">
+                        <div class="flex justify-between font-bold text-emerald-400"><span>💧 水道：太田市水道局 (下水なし)</span><span class="mono text-white">2ヶ月 ¥4,796 (月¥2,398)</span></div>
+                        <p class="text-gray-300 mt-1">偶数月5〜7日引落 / 浄化槽のため下水料金ゼロ。</p>
+                    </div>
+                </div>
+                <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-3">
+                    <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-wifi text-blue-400 mr-1.5"></i>通信・ネット・サブスク</h3>
+                    <div class="bg-black/50 p-3.5 rounded-xl border border-rose-800/50">
+                        <div class="flex justify-between font-bold text-rose-400"><span>📱 SoftBank モバイル＋光＋キャリア決済</span><span class="mono text-white">¥37,453 → 改革後 ¥8,573</span></div>
+                        <p class="text-gray-300 mt-1">まとめて支払いロック / iPad解約 / LINEMOへMNP / 12/31まで解約無料のSoftBank光を事業者変更。※iPhone16は2027年5月返却。</p>
+                    </div>
+                    <div class="bg-black/50 p-3.5 rounded-xl border border-emerald-800/50">
+                        <div class="flex justify-between font-bold text-emerald-400"><span>💎 Apple サブスク3種</span><span class="mono text-white">月換算 ¥2,320</span></div>
+                        <p class="text-gray-300 mt-1">Apple Music(¥1,180) / Google Gemini AI Plus(年¥7,200) / iCloud+ 200GB(¥540)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: INSURANCE -->
+        <div id="tab-insurance" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-3">
+                <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-shield-halved text-blue-400 mr-1.5"></i>保険・積立ポートフォリオ</h3>
+                <p class="text-gray-300">・三井住友海上あいおい生命（終身医療 ¥2,654/月）<br>・あいおいニッセイ同和（B4 ¥8,640/月 → R9/3/1団体保険切替）<br>・JA共済（アウトバック ¥7,270/月 → 2月売却時に解約・中断証明）<br>・GLTD(¥382)＋労組共済(¥950) / 生涯設計積立(+¥5,000/月) / 企業型DC(+¥1,500/月)</p>
+            </div>
+        </div>
+
+        <!-- TAB 6: HEALTH -->
+        <div id="tab-health" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-3">
+                <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-file-medical text-rose-500 mr-1.5"></i>来年4月 健診オールA戦略</h3>
+                <p class="text-gray-300">現在76.4kg（体脂肪26.9%）→ 目標62.0kg（身長167.5cm標準体重61.7kg）。朝：野菜ジュース / 昼：食券バランス定食 / 夜：固定カット野菜鍋＋SIXPAD毎日装着。</p>
+            </div>
+        </div>
+
+        <!-- TAB 7: CARS -->
+        <div id="tab-cars" class="tab-pane hidden space-y-6 text-xs">
+            <div class="bg-panel border border-borderc rounded-2xl p-5 space-y-3">
+                <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-flag-checkered text-rose-500 mr-1.5"></i>車両フリート再編（4台→2台→S402獲得）</h3>
+                <p class="text-gray-300">① レガシィB4 (BL5 5MT)：1月タイベル交換→3月団体保険切替→S402購入時に売却<br>② アウトバック (3.0R)：12月パワステ修理→彼女代車→2月ヤフオク50万売却＆JA共済解約<br>③ ベンツ SLK200：12月異音修理→ヤフオク50万売却→彼女父へ返済＆彼女資金化<br>④ トヨタ 86 (ZN6)：12月車庫証明・名義変更→1月塗装完了納車＆旧バンパー売却</p>
+            </div>
+        </div>
+
+    </main>
+
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-xs font-bold px-5 py-3 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        完了しました！
+    </div>
+
+    <script>
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')}`;
+        document.getElementById('today-date').innerText = dateStr;
+
+        const defaultTimeline = [
+            { id: 'tl_1', proj: 'circuit', deadline: '2026-12-18', execDate: '未定（要日程入力！）', title: '【日光サーキット準備】エンジンオイル＆デフオイル交換', done: false },
+            { id: 'tl_2', proj: 'circuit', deadline: '2026-12-18', execDate: '未定（要日程入力！）', title: '【日光サーキット準備】ブレーキフルード点検・タイヤ空気圧＆増し締め', done: false },
+            { id: 'tl_3', proj: 'debt', deadline: '2026-12-05', execDate: '12/3(木) ボーナス支給日', title: '冬ボーナス明細提出＆メルペイリボ(83万・年18%)へ一括繰り上げ返済', done: false },
+            { id: 'tl_4', proj: 'cars', deadline: '2026-12-15', execDate: '12月第1週〜第2週', title: 'アウトバック パワステ修理完了 → 彼女へ代車貸出＆SLK200異音修理→ヤフオク50万出品', done: false },
+            { id: 'tl_5', proj: 'debt', deadline: '2026-12-20', execDate: '12月第2週', title: 'SoftBank光を「事業者変更」で乗り換え完了（12/31解除料無料期限・新品ルーター＋CB獲得）', done: false },
+            { id: 'tl_6', proj: 'cars', deadline: '2027-01-31', execDate: '1月中', title: 'レガシィB4 タイミングベルト交換（業者価格＋工賃4万）＆ 86全塗装納車・名義変更完了', done: false },
+            { id: 'tl_7', proj: 'debt', deadline: '2027-02-28', execDate: '2月中', title: 'アウトバック50万売却＋JA共済(¥7,270)解約 → PayPayリボ(40万)＆アイフル(24万)完全撃破（5社→2社へ）', done: false },
+            { id: 'tl_8', proj: 'health', deadline: '2027-04-01', execDate: '毎日24時前就寝＆固定鍋', title: '体重76.4kg → 62.0kg達成＆来年4月健康診断オールA獲得（B判定2つ撲滅）', done: false }
+        ];
+
+        let timelineItems = JSON.parse(localStorage.getItem('tactician_timeline_v50')) || defaultTimeline;
+
+        const projectMeta = {
+            circuit: { name: '🏁 12/18 日光サーキット', color: '#e11d48', warningLow: '警告：走行日まであとわずか！オイル交換や整備日程が未確定のままだと、当日ブローや走行不能で参加費がドブに消えるぞ！', warningMid: '進行中：整備日程をカレンダーに固定し、前日までに準備を100%終わらせろ！' },
+            debt: { name: '💸 負債341.8万・リボ撃破', color: '#f59e0b', warningLow: '危険：年利18%の利息が毎日発生中！12/3ボーナスと固定費削減を即実行しないと、4月のろうきんおまとめ審査に落ちるぞ！', warningMid: '前進中：2月までにメルペイ・PayPay・アイフルを完済して2社に減らせば勝利確定だ！' },
+            cars: { name: '🚗 車両4台→2台・売却再編', color: '#2563eb', warningLow: '警告：4台維持の駐車場代・保険料がキャッシュを食っている！12月中にSLKとアウトバックの整備・出品を動かさないと4月の自動車税(4台分)が直撃するぞ！', warningMid: '順調：2月までに4台→2台へ圧縮し、4月1日の自動車税課税を最小限に抑えろ！' },
+            health: { name: '💪 体重62kg・健診オールA', color: '#10b981', warningLow: '警告：現在76.4kg（BMI25.6・HbA1c5.6）。放置すれば2032年のマイホーム完成時には94kgの成人病予備軍だ！', warningMid: '継続中：固定鍋＋SIXPAD＋24時前就寝を崩さなければ必ず62kgに届く！' }
+        };
+
+        function renderTimelineAndDonuts() {
+            timelineItems.sort((a, b) => a.deadline.localeCompare(b.deadline));
+            localStorage.setItem('tactician_timeline_v50', JSON.stringify(timelineItems));
+
+            const donutGrid = document.getElementById('project-donuts-grid');
+            const tlContainer = document.getElementById('timeline-container');
+            donutGrid.innerHTML = '';
+            tlContainer.innerHTML = '';
+
+            let totalTasks = timelineItems.length;
+            let totalDone = timelineItems.filter(i => i.done).length;
+
+            Object.keys(projectMeta).forEach(key => {
+                const meta = projectMeta[key];
+                const items = timelineItems.filter(i => i.proj === key);
+                const doneCount = items.filter(i => i.done).length;
+                const pct = items.length === 0 ? 0 : Math.round((doneCount / items.length) * 100);
+                const isDanger = pct < 50;
+                const warningText = pct === 100 ? '🎉 プロジェクト完全達成！次のステージへ進め！' : (isDanger ? meta.warningLow : meta.warningMid);
+
+                const radius = 32;
+                const circumference = 2 * Math.PI * radius;
+                const offset = circumference - (pct / 100) * circumference;
+
+                donutGrid.innerHTML += `
+                    <div class="bg-black/60 border ${isDanger ? 'border-rose-800/80' : 'border-emerald-800/60'} rounded-xl p-3.5 flex flex-col justify-between space-y-2.5">
+                        <div class="flex items-center space-x-3">
+                            <div class="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                                <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                                    <circle cx="40" cy="40" r="${radius}" stroke="#1e293b" stroke-width="7" fill="transparent" />
+                                    <circle cx="40" cy="40" r="${radius}" stroke="${meta.color}" stroke-width="7" fill="transparent"
+                                        stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" stroke-linecap="round" />
+                                </svg>
+                                <span class="mono absolute text-sm font-black text-white">${pct}%</span>
+                            </div>
+                            <div>
+                                <p class="text-xs font-black text-white">${meta.name}</p>
+                                <p class="mono text-[11px] text-gray-400 mt-0.5">完了: ${doneCount} / ${items.length} タスク</p>
+                                <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded ${isDanger ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'}">
+                                    ${pct === 100 ? 'CLEAR' : (isDanger ? '遅延・危険' : '進行中')}
+                                </span>
+                            </div>
+                        </div>
+                        <p class="text-[11px] leading-relaxed ${isDanger ? 'text-rose-300 bg-rose-950/40 border-rose-900/50' : 'text-gray-300 bg-gray-900/60 border-gray-800'} p-2.5 rounded-lg border">
+                            ${warningText}
+                        </p>
+                    </div>
+                `;
+            });
+
+            const overallPct = totalTasks === 0 ? 0 : Math.round((totalDone / totalTasks) * 100);
+            const overallBadge = document.getElementById('overall-danger-badge');
+            overallBadge.innerText = `全体達成率: ${overallPct}% (${totalDone}/${totalTasks}) ｜ ${overallPct < 40 ? '危険：即行動せよ！' : '軌道乗車で前進中'}`;
+
+            timelineItems.forEach((item, idx) => {
+                const meta = projectMeta[item.proj] || projectMeta.debt;
+                const isUnscheduled = item.execDate.includes('未定');
+                tlContainer.innerHTML += `
+                    <div class="relative bg-black/50 border ${item.done ? 'border-emerald-900/40 opacity-60' : (isUnscheduled ? 'border-amber-600/80' : 'border-borderc')} rounded-xl p-3.5 transition">
+                        <span class="absolute -left-[27px] top-4 w-3.5 h-3.5 rounded-full border-2 border-bgdark ${item.done ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="mono text-[11px] font-black bg-rose-950 text-rose-300 border border-rose-800/60 px-2 py-0.5 rounded">
+                                    期限: ${item.deadline}
+                                </span>
+                                <button onclick="editExecDate(${idx})" class="mono text-[11px] font-bold px-2.5 py-0.5 rounded cursor-pointer transition ${isUnscheduled ? 'bg-amber-500 text-black animate-pulse' : 'bg-blue-950 text-blue-300 border border-blue-700/60 hover:bg-blue-900'}">
+                                    <i class="fa-regular fa-calendar-check mr-1"></i>実行日: ${item.execDate} (編集)
+                                </button>
+                                <span class="text-[10px] text-gray-400 font-bold">${meta.name}</span>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <label class="flex items-center space-x-1.5 cursor-pointer bg-gray-900 px-2.5 py-1 rounded-lg border border-borderc">
+                                    <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTimelineDone(${idx})" class="w-4 h-4 rounded text-emerald-500">
+                                    <span class="text-[11px] font-bold ${item.done ? 'text-emerald-400' : 'text-gray-300'}">${item.done ? '完了済' : '未完了'}</span>
+                                </label>
+                                <button onclick="deleteTimelineItem(${idx})" class="text-gray-500 hover:text-rose-400 px-1.5" title="削除">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="text-xs sm:text-sm font-bold ${item.done ? 'line-through text-gray-500' : 'text-white'}">${item.title}</p>
+                    </div>
+                `;
+            });
+        }
+
+        function openAddMilestoneModal() { document.getElementById('add-goal-box').classList.toggle('hidden'); }
+        function addTimelineItem() {
+            const proj = document.getElementById('new-proj').value;
+            const deadline = document.getElementById('new-deadline').value;
+            const execDate = document.getElementById('new-execdate').value.trim() || '未定（要日程入力！）';
+            const title = document.getElementById('new-task-title').value.trim();
+            if (!title || !deadline) { showToast("期限とやるべき内容を入力してください！"); return; }
+            timelineItems.push({ id: 'tl_' + Date.now(), proj, deadline, execDate, title, done: false });
+            document.getElementById('new-task-title').value = '';
+            document.getElementById('new-execdate').value = '';
+            document.getElementById('add-goal-box').classList.add('hidden');
+            renderTimelineAndDonuts();
+            showToast("逆算年表に追加しました！");
+        }
+        function editExecDate(idx) {
+            const current = timelineItems[idx].execDate;
+            const next = prompt("具体的な実行日程を入力してください：", current.includes('未定') ? '' : current);
+            if (next !== null && next.trim() !== '') {
+                timelineItems[idx].execDate = next.trim();
+                renderTimelineAndDonuts();
+                showToast("実行予定日を確定しました！");
+            }
+        }
+        function toggleTimelineDone(idx) {
+            timelineItems[idx].done = !timelineItems[idx].done;
+            renderTimelineAndDonuts();
+            showToast(timelineItems[idx].done ? "タスク完了！円グラフ進行率が上昇した！" : "未完了に戻しました。");
+        }
+        function deleteTimelineItem(idx) { timelineItems.splice(idx, 1); renderTimelineAndDonuts(); }
+
+        function calcScreenTime() {
+            const waste = parseFloat(document.getElementById('st-waste-hours').value) || 0;
+            const yearlyHours = waste * 365;
+            const lostDays = (yearlyHours / 24).toFixed(1);
+            const lostMoney = Math.round(yearlyHours * 1500).toLocaleString();
+            const lostWorkouts = Math.round(yearlyHours * 2).toLocaleString();
+            document.getElementById('st-yearly-hours').innerText = `${yearlyHours.toLocaleString()} 時間 / 年`;
+            document.getElementById('st-lost-days').innerText = `${lostDays} 日分`;
+            document.getElementById('st-lost-money').innerText = `¥${lostMoney}`;
+            document.getElementById('st-lost-workouts').innerText = `${lostWorkouts} 回分`;
+            const comment = document.getElementById('st-harsh-comment');
+            if (waste >= 3) {
+                comment.innerText = `【激辛警告】1日${waste}時間の無意味なスマホは、年間${lostDays}日分の命をドブに捨てているのと同じだ。時給1,500円で作業していれば¥${lostMoney}稼げて、年利18%のリボ払いも一撃で消えていたぞ！`;
+            } else if (waste >= 1.5) {
+                comment.innerText = `【注意】1日${waste}時間でも年間${yearlyHours}時間（${lostDays}日分）の損失だ。1時間以内に削ればメルカリ出品も毎日余裕で進むぞ！`;
+            } else {
+                comment.innerText = `【優秀】1日${waste}時間以内に抑えられている！人生の主導権を握っているぞ！`;
+            }
+        }
+
+        function copyScreenTimeAlert() {
+            const waste = document.getElementById('st-waste-hours').value;
+            const total = document.getElementById('st-total-hours').value;
+            const yearly = (waste * 365).toFixed(1);
+            const text = `【iPhoneスクリーンタイム報告：${dateStr}】\n・本日の合計使用時間：${total}時間\n・うち無駄時間：${waste}時間（年間換算：${yearly}時間）\n\nGemini、明日スマホを触る代わりにやるべき行動を指示してくれ！`;
+            const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+            showToast("スクリーンタイム損失レポートをコピーしました！");
+        }
+
+        const defaultRequests = [
+            { id: 'req_bonus', title: '12/3支給予定の冬ボーナス明細（メルペイ83万一括撃破の軍資金確定）', category: '負債返済計画', submitted: false },
+            { id: 'req_room3d', title: 'Sweet Home 3D の2LDK外枠（壁引き）完了スクショ', category: '空間ハック', submitted: false }
+        ];
+        let requests = JSON.parse(localStorage.getItem('tactician_requests_v44')) || defaultRequests;
+
+        function renderRequests() {
+            const container = document.getElementById('request-list-container');
+            const bannerPreview = document.getElementById('missing-data-preview');
+            const banner = document.getElementById('unsubmitted-banner');
+            const countBadge = document.getElementById('unsubmitted-count');
+            container.innerHTML = ''; bannerPreview.innerHTML = '';
+            let unsubmittedCount = 0;
+            requests.forEach((req, idx) => {
+                if (!req.submitted) {
+                    unsubmittedCount++;
+                    bannerPreview.innerHTML += `<div class="bg-black/70 border border-rose-800/70 rounded-lg p-2.5 flex items-center justify-between gap-2"><div class="truncate"><span class="text-[10px] text-rose-400 font-bold block">[${req.category}]</span><span class="text-xs text-white font-semibold truncate block">${req.title}</span></div><button onclick="toggleRequest(${idx})" class="shrink-0 bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold px-2 py-1 rounded">済にする</button></div>`;
+                }
+                container.innerHTML += `<div class="bg-black/40 p-3 rounded-xl border ${req.submitted ? 'border-emerald-900/40 opacity-65' : 'border-rose-900/50'} flex items-center justify-between gap-3"><label class="flex items-center space-x-3 cursor-pointer flex-1"><input type="checkbox" ${req.submitted ? 'checked' : ''} onchange="toggleRequest(${idx})" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-emerald-500"><div><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 mr-1.5">${req.category}</span><span class="text-xs font-bold ${req.submitted ? 'line-through text-gray-500' : 'text-white'}">${req.title}</span></div></label><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${req.submitted ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${req.submitted ? '提出完了' : '未提出'}</span></div>`;
+            });
+            countBadge.innerText = `残り ${unsubmittedCount} 件未提出`;
+            if (unsubmittedCount === 0) banner.classList.add('hidden'); else banner.classList.remove('hidden');
+            localStorage.setItem('tactician_requests_v44', JSON.stringify(requests));
+        }
+        function toggleRequest(idx) { requests[idx].submitted = !requests[idx].submitted; renderRequests(); }
+        function addCustomRequest() { const title = prompt("追加する宿題を入力："); if (title) { requests.push({ id: 'req_' + Date.now(), title, category: '追加宿題', submitted: false }); renderRequests(); } }
+
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(b => { b.className = "nav-btn bg-panel text-gray-400 hover:text-white border border-borderc px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap"; });
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            btn.className = "nav-btn bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shadow-md";
+        }
+
+        function saveDaily() {
+            const ids = ['t-scale', 't-money', 't-sixpad', 't-sell', 't-sleep', 't-gemini'];
+            let done = 0;
+            ids.forEach(id => { const checked = document.getElementById(id).checked; localStorage.setItem(dateStr + '_' + id, checked); if (checked) done++; });
+            const badge = document.getElementById('daily-score-badge');
+            badge.innerText = `${done} / 6 完了`;
+        }
+        function loadDaily() {
+            const ids = ['t-scale', 't-money', 't-sixpad', 't-sell', 't-sleep', 't-gemini'];
+            ids.forEach(id => { document.getElementById(id).checked = localStorage.getItem(dateStr + '_' + id) === 'true'; });
+            saveDaily();
+        }
+        function generateAndCopyReport() {
+            const w = document.getElementById('in-weight').value; const fat = document.getElementById('in-fat').value; const profit = document.getElementById('in-profit').value; const waste = document.getElementById('in-waste').value;
+            const text = `【策士コックピット 日次提出：${dateStr}】\n・体重 / 体脂肪：${w}kg / ${fat}%\n・転売累計利益：¥${Number(profit).toLocaleString()}\n・本日の理由なき出費：¥${Number(waste).toLocaleString()}`;
+            const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+            document.getElementById('t-gemini').checked = true; saveDaily(); showToast("レポートをコピー完了！");
+        }
+
+        function exportDataJSON() {
+            const data = { exportedAt: new Date().toISOString(), requests, timelineItems, kbEntries };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `tactician_db_${dateStr.replace(/\//g, '-')}.json`; a.click(); URL.revokeObjectURL(url);
+            showToast("DB保存用JSONをダウンロードしました！");
+        }
+        function importDataJSON(event) {
+            const file = event.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.requests) requests = data.requests;
+                    if (data.timelineItems) timelineItems = data.timelineItems;
+                    if (data.kbEntries) kbEntries = data.kbEntries;
+                    renderRequests(); renderTimelineAndDonuts(); renderKakeibo();
+                    showToast("データベースから復元完了！");
+                } catch (err) { showToast("読み込み失敗"); }
+            };
+            reader.readAsText(file);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast'); toast.innerText = msg; toast.style.opacity = '1';
+            setTimeout(() => { toast.style.opacity = '0'; }, 3000);
+        }
+
+        const kbCatColors = { '自販機': '#ef4444', 'コンビニ': '#f97316', '外食': '#eab308', '食費': '#10b981', '車関係': '#3b82f6', 'ガソリン': '#8b5cf6', '日用品': '#06b6d4', '灯油・光熱': '#f43f5e', '趣味・娯楽': '#ec4899' };
+        const defaultKbEntries = [
+            { id: 'kb_1', date: '2026-11-28', amount: 5499, cat: 'ガソリン', pay: '現金', tag: '純粋消費', memo: '宇佐美50号桐生 ハイオク31.97L' },
+            { id: 'kb_2', date: '2026-11-27', amount: 1117, cat: 'コンビニ', pay: 'PayPay残高', tag: '純粋消費', memo: 'ローソン 夜食・ドリンク' },
+            { id: 'kb_3', date: '2026-11-25', amount: 5843, cat: '車関係', pay: 'PayPay残高', tag: '立替(要回収)', memo: '86塗装用パーツ立替分' }
+        ];
+        let kbEntries = JSON.parse(localStorage.getItem('tactician_kakeibo_v60')) || defaultKbEntries;
+        let kbViewYear = now.getFullYear();
+        let kbViewMonth = now.getMonth() + 1;
+        document.getElementById('kb-date').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+        function addKakeiboEntry() {
+            const date = document.getElementById('kb-date').value; const amount = parseInt(document.getElementById('kb-amount').value, 10);
+            const cat = document.getElementById('kb-cat').value; const pay = document.getElementById('kb-pay').value;
+            const tag = document.getElementById('kb-tag').value; const memo = document.getElementById('kb-memo').value.trim() || cat;
+            if (!date || isNaN(amount) || amount <= 0) { showToast("日付と正しい金額を入力！"); return; }
+            kbEntries.unshift({ id: 'kb_' + Date.now(), date, amount, cat, pay, tag, memo });
+            document.getElementById('kb-amount').value = ''; document.getElementById('kb-memo').value = '';
+            renderKakeibo();
+            showToast("家計簿に記録しました！");
+        }
+
+        function importFromGeminiText() {
+            const raw = document.getElementById('kb-ai-paste').value.trim(); if (!raw) return;
+            const lines = raw.split('\n'); let added = 0;
+            lines.forEach(line => {
+                const parts = line.split(',').map(s => s.trim());
+                if (parts.length >= 3 && !isNaN(parseInt(parts[1], 10))) {
+                    kbEntries.unshift({ id: 'kb_' + Date.now() + '_' + added, date: parts[0], amount: parseInt(parts[1], 10), cat: parts[2] || '食費', pay: parts[3] || 'PayPay残高', tag: parts[4] || '純粋消費', memo: parts[5] || parts[2] });
+                    added++;
+                }
+            });
+            document.getElementById('kb-ai-paste').value = ''; renderKakeibo(); showToast(`${added}件一括反映しました！`);
+        }
+
+        function deleteKbEntry(id) { kbEntries = kbEntries.filter(e => e.id !== id); renderKakeibo(); }
+        function changeKbMonth(delta) { kbViewMonth += delta; if (kbViewMonth > 12) { kbViewMonth = 1; kbViewYear++; } if (kbViewMonth < 1) { kbViewMonth = 12; kbViewYear--; } renderKakeibo(); }
+
+        function renderKakeibo() {
+            localStorage.setItem('tactician_kakeibo_v60', JSON.stringify(kbEntries));
+            const ymPrefix = `${kbViewYear}-${String(kbViewMonth).padStart(2, '0')}`;
+            document.getElementById('kb-month-label').innerText = `${kbViewYear}年${kbViewMonth}月`;
+            const monthEntries = kbEntries.filter(e => e.date.startsWith(ymPrefix));
+            let pureTotal = 0, reimburseTotal = 0, wasteTotal = 0;
+            const catSums = {};
+            monthEntries.forEach(e => {
+                if (e.tag === '純粋消費') {
+                    pureTotal += e.amount; catSums[e.cat] = (catSums[e.cat] || 0) + e.amount;
+                    if (e.cat === '自販機' || e.cat === 'コンビニ' || e.cat === '外食') wasteTotal += e.amount;
+                } else { reimburseTotal += e.amount; }
+            });
+            document.getElementById('kb-pure-total').innerText = `¥${pureTotal.toLocaleString()}`;
+            document.getElementById('kb-reimburse-total').innerText = `立替・転売仕入（回収予定）: ¥${reimburseTotal.toLocaleString()}`;
+
+            const annualWaste = wasteTotal * 12; const ringPct = ((annualWaste / 800000) * 100).toFixed(1);
+            const roastBox = document.getElementById('kakeibo-roast-box');
+            if (wasteTotal > 0) {
+                roastBox.innerHTML = `<p class="font-bold text-rose-400 mb-1"><i class="fa-solid fa-fire mr-1"></i>【現実突きつけアラート】今月の「自販機・コンビニ・外食」浪費：¥${wasteTotal.toLocaleString()}</p><p>このペースを1年続けると<strong class="text-amber-300 mono">年間 ¥${annualWaste.toLocaleString()}</strong>が消える。<strong>「婚約指輪（80万円）の ${ringPct}%」</strong>をドブに捨てているのと同じだ！</p>`;
+            } else {
+                roastBox.innerHTML = `<p class="font-bold text-emerald-400"><i class="fa-solid fa-shield-halved mr-1"></i>完璧な防衛状態！今月の「自販機・コンビニ・外食」浪費はゼロだ！</p>`;
+            }
+
+            const svg = document.getElementById('kb-donut-svg'); const catList = document.getElementById('kb-cat-list');
+            svg.innerHTML = ''; catList.innerHTML = '';
+            const radius = 36; const circ = 2 * Math.PI * radius; let offsetAcc = 0;
+            const sortedCats = Object.entries(catSums).sort((a, b) => b[1] - a[1]);
+            if (sortedCats.length === 0) { svg.innerHTML = `<circle cx="50" cy="50" r="${radius}" stroke="#1e293b" stroke-width="14" fill="transparent" />`; }
+            else {
+                sortedCats.forEach(([cat, val]) => {
+                    const pct = val / pureTotal; const dash = pct * circ; const color = kbCatColors[cat] || '#64748b';
+                    svg.innerHTML += `<circle cx="50" cy="50" r="${radius}" stroke="${color}" stroke-width="14" fill="transparent" stroke-dasharray="${dash} ${circ}" stroke-dashoffset="-${offsetAcc}" />`;
+                    offsetAcc += dash;
+                    catList.innerHTML += `<div class="flex justify-between items-center bg-black/40 px-2.5 py-1.5 rounded-lg border border-borderc"><span class="flex items-center space-x-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span><span class="text-gray-200 font-bold">${cat}</span></span><span class="mono font-bold text-white">¥${val.toLocaleString()} <span class="text-[10px] text-gray-400">(${Math.round(pct*100)}%)</span></span></div>`;
+                });
+            }
+
+            const calGrid = document.getElementById('kb-calendar-grid'); calGrid.innerHTML = '';
+            const firstDay = new Date(kbViewYear, kbViewMonth - 1, 1).getDay();
+            const daysInMonth = new Date(kbViewYear, kbViewMonth, 0).getDate();
+            for (let i = 0; i < firstDay; i++) calGrid.innerHTML += `<div class="h-10 rounded bg-black/20"></div>`;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dStr = `${ymPrefix}-${String(d).padStart(2, '0')}`;
+                const dayItems = monthEntries.filter(e => e.date === dStr && e.tag === '純粋消費');
+                const daySum = dayItems.reduce((s, x) => s + x.amount, 0);
+                const hasBad = dayItems.some(x => x.cat === '自販機' || x.cat === 'コンビニ');
+                const isFuture = new Date(kbViewYear, kbViewMonth - 1, d) > now;
+                let cellClass = "bg-black/40 border-borderc text-gray-500";
+                if (!isFuture) {
+                    if (daySum === 0) cellClass = "bg-emerald-950/60 border-emerald-700/60 text-emerald-300";
+                    else if (hasBad) cellClass = "bg-rose-950/70 border-rose-600/80 text-rose-300";
+                    else cellClass = "bg-amber-950/50 border-amber-700/60 text-amber-300";
+                }
+                calGrid.innerHTML += `<div class="h-10 rounded border ${cellClass} p-1 flex flex-col justify-between text-center"><span class="text-[10px] font-bold leading-none">${d}</span><span class="mono text-[9px] truncate leading-none">${isFuture ? '-' : (daySum === 0 ? 'WIN' : '¥' + daySum.toLocaleString())}</span></div>`;
+            }
+
+            const recentList = document.getElementById('kb-recent-list'); recentList.innerHTML = '';
+            monthEntries.slice(0, 15).forEach(e => {
+                const isBad = (e.cat === '自販機' || e.cat === 'コンビニ') && e.tag === '純粋消費';
+                recentList.innerHTML += `<div onclick="deleteKbEntry('${e.id}')" class="flex justify-between items-center bg-black/50 hover:bg-rose-950/40 px-2.5 py-1.5 rounded border ${isBad ? 'border-rose-800/70' : 'border-borderc'} cursor-pointer transition"><div class="truncate pr-2"><span class="mono text-[10px] text-gray-400 mr-1">${e.date.slice(5)}</span><span class="font-bold ${isBad ? 'text-rose-400' : 'text-white'}">[${e.cat}] ${e.memo}</span><span class="text-[9px] text-gray-400 block">${e.pay} / ${e.tag}</span></div><span class="mono font-black ${e.tag !== '純粋消費' ? 'text-emerald-400' : 'text-white'} shrink-0">¥${e.amount.toLocaleString()}</span></div>`;
+            });
+        }
+
+        function exportKakeiboCSV() {
+            let csv = "\uFEFF日付,金額,カテゴリー,支払方法,性質タグ,メモ\n";
+            kbEntries.forEach(e => { csv += `${e.date},${e.amount},${e.cat},${e.pay},${e.tag},"${e.memo.replace(/"/g, '""')}"\n`; });
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `kakeibo_${dateStr.replace(/\//g, '-')}.csv`; a.click(); URL.revokeObjectURL(url);
+            showToast("PC用家計簿CSVを出力しました！");
+        }
+
+        renderRequests(); renderTimelineAndDonuts(); renderKakeibo(); calcScreenTime(); loadDaily();
+    </script>
+</body>
+</html>
